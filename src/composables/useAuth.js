@@ -7,6 +7,9 @@ const user = ref(null)
 export const useAuth = () => {
   const isAuthenticated = computed(() => !!token.value)
   const isDriver = computed(() => !!(user.value && user.value.ehMotorista))
+  // O papel vem do backend (GET /usuarios/me). Esconder o menu é só experiência de uso:
+  // quem protege de verdade as rotas /api/admin/** é o backend.
+  const isAdmin = computed(() => user.value?.papel === 'ADMIN')
 
   const setToken = (newToken, newRefreshToken) => {
     localStorage.setItem('@arreda:token', newToken)
@@ -54,6 +57,7 @@ export const useAuth = () => {
     user,
     isAuthenticated,
     isDriver,
+    isAdmin,
     setUser,
     setToken,
     clearAuth,

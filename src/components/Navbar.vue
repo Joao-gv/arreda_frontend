@@ -25,6 +25,10 @@
           Minhas Reservas
         </router-link>
 
+        <router-link v-if="isAdmin" to="/admin" class="font-bold text-violet-600 hover:text-violet-800 transition">
+          Painel
+        </router-link>
+
         <template v-if="!isAuthenticated">
           <router-link to="/login" class="flex items-center gap-2 text-gray-600 font-medium hover:text-arreda-green transition">
             <UserCircle :size="24" />
@@ -57,11 +61,11 @@
 
 <script setup>
 import { computed } from 'vue'
-import { Car, LogOut } from 'lucide-vue-next';
+import { Car, LogOut, UserCircle } from 'lucide-vue-next';
 import AvatarUsuario from './AvatarUsuario.vue'
 import { useAuth } from '../composables/useAuth.js'
 
-const { isAuthenticated, user, logout } = useAuth()
+const { isAuthenticated, isAdmin, user, logout } = useAuth()
 
 const userPrimeiroNome = computed(() => {
   if (!user.value || !user.value.nome) return 'Perfil'

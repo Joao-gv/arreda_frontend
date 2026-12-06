@@ -1,0 +1,27 @@
+import api from './api.js';
+
+export const adminService = {
+  // GET /api/admin/usuarios?busca=&papel=&page=&size=
+  async listarUsuarios({ busca = '', papel = '', pagina = 0, tamanho = 20 } = {}) {
+    const params = { page: pagina, size: tamanho, sort: 'nome,asc' };
+    if (busca) params.busca = busca;
+    if (papel) params.papel = papel;
+
+    const response = await api.get('/admin/usuarios', { params });
+    return response.data; // PaginaDTO<AdminUsuarioDTO>
+  },
+
+  // GET /api/admin/motoristas/pendentes?page=&size=
+  async listarMotoristasPendentes({ pagina = 0, tamanho = 20 } = {}) {
+    const response = await api.get('/admin/motoristas/pendentes', {
+      params: { page: pagina, size: tamanho }
+    });
+    return response.data; // PaginaDTO<AdminMotoristaPendenteDTO>
+  },
+
+  // GET /api/admin/metricas
+  async obterMetricas() {
+    const response = await api.get('/admin/metricas');
+    return response.data; // AdminMetricasDTO
+  }
+};
