@@ -17,6 +17,8 @@ import AdminLayout from '../views/admin/AdminLayout.vue'
 import AdminVisaoGeral from '../views/admin/AdminVisaoGeral.vue'
 import AdminUsuarios from '../views/admin/AdminUsuarios.vue'
 import AdminMotoristasPendentes from '../views/admin/AdminMotoristasPendentes.vue'
+import AdminCnhModeracao from '../views/admin/AdminCnhModeracao.vue'
+import AdminCnhDetalhe from '../views/admin/AdminCnhDetalhe.vue'
 import { useAuth } from '../composables/useAuth.js'
 
 const routes = [
@@ -39,8 +41,9 @@ const routes = [
     children: [
       { path: '', name: 'AdminVisaoGeral', component: AdminVisaoGeral },
       { path: 'usuarios', name: 'AdminUsuarios', component: AdminUsuarios },
-      { path: 'motoristas-pendentes', name: 'AdminMotoristasPendentes', component: AdminMotoristasPendentes }
-      // S8-09 (moderação de CNH) entra aqui como mais uma rota filha
+      { path: 'motoristas-pendentes', name: 'AdminMotoristasPendentes', component: AdminMotoristasPendentes },
+      { path: 'cnh', name: 'AdminCnhModeracao', component: AdminCnhModeracao }, // S8-09
+      { path: 'cnh/:perfilId', name: 'AdminCnhDetalhe', component: AdminCnhDetalhe } // S8-09
     ]
   },
 

@@ -52,7 +52,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { Car, ArrowLeft, LayoutDashboard, Users, IdCard } from 'lucide-vue-next'
+import { Car, ArrowLeft, LayoutDashboard, Users, IdCard, BadgeCheck } from 'lucide-vue-next'
 import { useAuth } from '../../composables/useAuth.js'
 
 const route = useRoute()
@@ -61,10 +61,11 @@ const { user } = useAuth()
 const itensMenu = [
   { titulo: 'Visão geral', to: '/admin', nome: 'AdminVisaoGeral', icone: LayoutDashboard },
   { titulo: 'Usuários', to: '/admin/usuarios', nome: 'AdminUsuarios', icone: Users },
-  { titulo: 'Motoristas pendentes', to: '/admin/motoristas-pendentes', nome: 'AdminMotoristasPendentes', icone: IdCard }
+  { titulo: 'Motoristas pendentes', to: '/admin/motoristas-pendentes', nome: 'AdminMotoristasPendentes', icone: IdCard },
+  { titulo: 'Moderação de CNH', to: '/admin/cnh', nome: 'AdminCnhModeracao', nomesFilhos: ['AdminCnhDetalhe'], icone: BadgeCheck }
 ]
 
-const estaAtivo = (item) => route.name === item.nome
+const estaAtivo = (item) => route.name === item.nome || (item.nomesFilhos || []).includes(route.name)
 
 const tituloPagina = computed(() => {
   const item = itensMenu.find(estaAtivo)

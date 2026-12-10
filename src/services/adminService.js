@@ -23,5 +23,23 @@ export const adminService = {
   async obterMetricas() {
     const response = await api.get('/admin/metricas');
     return response.data; // AdminMetricasDTO
+  },
+
+  // GET /api/admin/cnh/{perfilMotoristaId}/arquivo — documento protegido (S8-08)
+  async obterArquivoCnh(perfilMotoristaId) {
+    const response = await api.get(`/admin/cnh/${perfilMotoristaId}/arquivo`, { responseType: 'blob' });
+    return response; // data = Blob da imagem | headers['content-type']
+  },
+
+  // POST /api/admin/cnh/{perfilMotoristaId}/aprovar — validade conferida pela coordenação
+  async aprovarCnh(perfilMotoristaId, validadeCnh) {
+    const response = await api.post(`/admin/cnh/${perfilMotoristaId}/aprovar`, { validadeCnh });
+    return response.data; // MotoristaCnhStatusDTO
+  },
+
+  // POST /api/admin/cnh/{perfilMotoristaId}/rejeitar — motivo obrigatório (S8-08)
+  async rejeitarCnh(perfilMotoristaId, motivo) {
+    const response = await api.post(`/admin/cnh/${perfilMotoristaId}/rejeitar`, { motivo });
+    return response.data; // MotoristaCnhStatusDTO
   }
 };
