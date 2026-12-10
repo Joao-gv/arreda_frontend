@@ -7,6 +7,23 @@
         <p class="mt-2 text-gray-600">Publique sua viagem e ajude outros estudantes do IFMG a chegarem ao campus.</p>
       </div>
 
+      <!-- S8-10: aviso quando a CNH ainda não está aprovada (só motoristas com perfil) -->
+      <div
+        v-if="avisoCnh"
+        class="mb-6 rounded-2xl border p-4"
+        :class="cnh.statusCnh === 'REJEITADA' ? 'border-red-300 bg-red-50' : 'border-amber-300 bg-amber-50'"
+        role="alert"
+      >
+        <p class="font-bold" :class="cnh.statusCnh === 'REJEITADA' ? 'text-red-700' : 'text-amber-700'">{{ avisoCnh.titulo }}</p>
+        <p class="mt-1 text-sm text-gray-700">{{ avisoCnh.mensagem }}</p>
+        <router-link
+          to="/perfil"
+          class="mt-2 inline-block rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-700"
+        >
+          Enviar/acompanhar a CNH no perfil
+        </router-link>
+      </div>
+
       <div class="bg-white p-8 rounded-3xl shadow-xl border border-gray-100">
         <form @submit.prevent="publicarCarona" class="space-y-6">
           
@@ -82,12 +99,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useToast } from '../composables/useToast.js'
 import { MapPin, CalendarClock, Users, Banknote, Car, CheckCircle } from 'lucide-vue-next'
 import { caronaService } from '../services/caronaService.js'
 import { usuarioService } from '../services/usuarioService.js'
+import { cnhService } from '../services/cnhService.js'
 
 const { dispararToast } = useToast()
 const router = useRouter()
@@ -97,6 +115,34 @@ const loading = ref(false)
 const isModalOpen = ref(false)
 const ModalMessage = ref('')
 const errorMessage = ref('')
+
+// S8-10: status da CNH — aviso preventivo antes de o backend recusar a publicação
+const cnhCarregado = ref(false)
+const cnh = ref({ statusCnh: null, motivoRejeicao: '', validadeCnh: null, avaliadoEm: null })
+
+const avisoCnh = computed(() => {
+  if (!cnhCarregado.value) return null
+  if (!cnh.value.statusCnh || cnh.value.statusCnh === 'APROVADA') return null
+  if (cnh.value.statusCnh === 'PENDENTE') {
+    return {
+      titulo: 'Sua CNH está em análise',
+      mensagem: 'A coordenação avalia o documento em até 3 dias úteis. Você poderá publicar caronas assim que ela for aprovada.'
+    }
+  }
+  return {
+    titulo: 'Sua CNH foi rejeitada',
+    mensagem: 'Motivo: ' + (cnh.value.motivoRejeicao || 'não informado') + '. Reenvie o documento no seu perfil para nova análise.'
+  }
+})
+
+const carregarStatusCnh = async () => {
+  try {
+    cnh.value = await cnhService.obterStatus()
+    cnhCarregado.value = true
+  } catch {
+    cnhCarregado.value = false // sem perfil de motorista: não há o que avisar
+  }
+}
 
 const carregarVeiculos = async () => {
   try {
@@ -124,5 +170,6 @@ const publicarCarona = async () => {
 
 onMounted(() => {
   carregarVeiculos()
+  carregarStatusCnh()
 })
 </script>
