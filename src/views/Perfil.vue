@@ -154,27 +154,31 @@
               <p v-if="statusCnh === 'APROVADA' && cnh.validadeCnh" class="mt-2 text-sm text-emerald-700">
                 Validade da CNH: {{ formatarDataCnh(cnh.validadeCnh) }}
               </p>
-              <p class="mt-2 text-xs text-gray-600">A coordenação analisa o documento em até 3 dias úteis.</p>
+              <p v-if="statusCnh === 'NAO_ENVIADA'" class="mt-2 text-xs text-gray-600">Envie os dois lados da CNH para iniciar a análise.</p>
+              <p v-else-if="statusCnh === 'PENDENTE'" class="mt-2 text-xs text-gray-600">A coordenação analisa o documento em até 3 dias úteis.</p>
             </div>
 
-            <div class="mt-4">
-              <label
-                class="inline-flex cursor-pointer items-center rounded-xl border border-gray-300 px-4 py-2.5 font-bold text-gray-700 transition hover:bg-gray-50 focus-within:ring-2 focus-within:ring-arreda-green"
-                :class="{ 'pointer-events-none opacity-50': enviandoCnh }"
-              >
-                <ImagePlus :size="18" class="mr-2" aria-hidden="true" />
-                {{ statusCnh === 'PENDENTE' || statusCnh === 'APROVADA' ? 'Reenviar documento' : 'Enviar documento' }}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png"
-                  class="sr-only"
-                  :disabled="enviandoCnh"
-                  aria-label="Enviar documento da CNH"
-                  @change="selecionarCnh"
-                />
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <label class="block rounded-xl border border-gray-300 p-3 text-sm font-bold text-gray-700">
+                Frente da CNH
+                <input type="file" accept="image/jpeg,image/png" class="mt-2 block w-full text-xs" :disabled="enviandoCnh" @change="selecionarCnh($event, 'frente')" />
+                <span v-if="arquivoCnhFrente" class="mt-1 block truncate text-xs font-normal text-gray-500">{{ arquivoCnhFrente.name }}</span>
               </label>
-              <p class="mt-1 text-xs text-gray-500">JPEG ou PNG, até 2 MB.</p>
+              <label class="block rounded-xl border border-gray-300 p-3 text-sm font-bold text-gray-700">
+                Verso da CNH
+                <input type="file" accept="image/jpeg,image/png" class="mt-2 block w-full text-xs" :disabled="enviandoCnh" @change="selecionarCnh($event, 'verso')" />
+                <span v-if="arquivoCnhVerso" class="mt-1 block truncate text-xs font-normal text-gray-500">{{ arquivoCnhVerso.name }}</span>
+              </label>
             </div>
+            <button
+              type="button"
+              :disabled="enviandoCnh || !arquivoCnhFrente || !arquivoCnhVerso"
+              class="mt-3 rounded-xl bg-arreda-green px-4 py-2.5 font-bold text-white transition hover:bg-arreda-dark disabled:cursor-not-allowed disabled:opacity-50"
+              @click="enviarCnh"
+            >
+              {{ enviandoCnh ? 'Enviando...' : (statusCnh === 'NAO_ENVIADA' ? 'Enviar para análise' : 'Reenviar para análise') }}
+            </button>
+            <p class="mt-1 text-xs text-gray-500">Envie frente e verso em JPEG ou PNG, até 2 MB por imagem.</p>
           </template>
         </section>
 
@@ -344,6 +348,8 @@ function mensagemErro(error, padrao) {
 const carregandoCnh = ref(false)
 const erroCnh = ref('')
 const enviandoCnh = ref(false)
+const arquivoCnhFrente = ref(null)
+const arquivoCnhVerso = ref(null)
 const cnh = reactive({ statusCnh: null, motivoRejeicao: '', validadeCnh: null, avaliadoEm: null })
 
 const statusCnh = computed(() => cnh.statusCnh || 'NAO_ENVIADA')
@@ -374,24 +380,32 @@ const carregarCnh = async () => {
   }
 }
 
-const selecionarCnh = async (event) => {
+const selecionarCnh = (event, lado) => {
   const arquivo = event.target.files?.[0]
   event.target.value = ''
   if (!arquivo || enviandoCnh.value) return
 
   if (!tiposPermitidos.includes(arquivo.type)) {
-    dispararToast('Envie a CNH em JPEG ou PNG.', 'error')
+    dispararToast('Envie cada lado da CNH em JPEG ou PNG.', 'error')
     return
   }
   if (arquivo.size > TAMANHO_MAXIMO_BYTES) {
-    dispararToast('A CNH deve ter no máximo 2 MB.', 'error')
+    dispararToast('Cada imagem da CNH deve ter no máximo 2 MB.', 'error')
     return
   }
 
+  if (lado === 'frente') arquivoCnhFrente.value = arquivo
+  else arquivoCnhVerso.value = arquivo
+}
+
+const enviarCnh = async () => {
+  if (!arquivoCnhFrente.value || !arquivoCnhVerso.value || enviandoCnh.value) return
   enviandoCnh.value = true
   try {
-    Object.assign(cnh, await cnhService.enviar(arquivo))
-    dispararToast('Documento da CNH enviado! A análise leva até 3 dias úteis.', 'success')
+    Object.assign(cnh, await cnhService.enviar(arquivoCnhFrente.value, arquivoCnhVerso.value))
+    arquivoCnhFrente.value = null
+    arquivoCnhVerso.value = null
+    dispararToast('Frente e verso enviados para análise.', 'success')
   } catch (error) {
     dispararToast(mensagemErro(error, 'Não foi possível enviar a CNH.'), 'error')
   } finally {

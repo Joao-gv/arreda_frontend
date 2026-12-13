@@ -26,8 +26,8 @@ export const adminService = {
   },
 
   // GET /api/admin/cnh/{perfilMotoristaId}/arquivo — documento protegido (S8-08)
-  async obterArquivoCnh(perfilMotoristaId) {
-    const response = await api.get(`/admin/cnh/${perfilMotoristaId}/arquivo`, { responseType: 'blob' });
+  async obterArquivoCnh(perfilMotoristaId, lado = 'frente') {
+    const response = await api.get(`/admin/cnh/${perfilMotoristaId}/arquivo/${lado}`, { responseType: 'blob' });
     return response; // data = Blob da imagem | headers['content-type']
   },
 

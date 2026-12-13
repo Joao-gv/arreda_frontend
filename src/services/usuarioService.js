@@ -17,8 +17,13 @@ export const usuarioService = {
     return response.data; // List<VeiculoResponseDTO>
   },
 
-  async criarPerfilMotorista(perfilDTO) {
-    const response = await api.post('/motorista/perfil', perfilDTO);
+  async criarPerfilMotorista(perfilDTO, arquivoFrente, arquivoVerso) {
+    const dados = new FormData();
+    dados.append('cnh', perfilDTO.cnh);
+    dados.append('validadeCnh', perfilDTO.validadeCnh);
+    dados.append('arquivoFrente', arquivoFrente);
+    dados.append('arquivoVerso', arquivoVerso);
+    const response = await api.post('/motorista/perfil', dados);
     return response.data;
   },
 
@@ -41,10 +46,7 @@ export const usuarioService = {
     const dados = new FormData();
     dados.append('foto', arquivo);
 
-    const response = await api.post('/usuarios/me/foto', dados, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress
-    });
+    const response = await api.post('/usuarios/me/foto', dados, { onUploadProgress });
     return response.data;
   },
 

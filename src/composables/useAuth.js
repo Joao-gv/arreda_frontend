@@ -30,7 +30,6 @@ export const useAuth = () => {
     user.value = newUser
     if (newUser?.ehMotorista) {
       localStorage.setItem('@arreda:ehMotorista', 'true')
-      localStorage.setItem('@arreda:statusCnh', 'APROVADO')
     } else if (newUser) {
       localStorage.setItem('@arreda:ehMotorista', 'false')
     }

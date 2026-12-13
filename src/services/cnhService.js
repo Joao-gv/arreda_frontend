@@ -7,14 +7,13 @@ export const cnhService = {
     return response.data; // { statusCnh, motivoRejeicao, validadeCnh, avaliadoEm }
   },
 
-  // POST /api/motoristas/me/cnh — envia (ou reenvia) o documento (multipart, campo "arquivo").
+  // POST /api/motoristas/me/cnh — reenvia os dois lados do documento.
   // Cada envio devolve o status para PENDENTE e limpa rejeições anteriores (S8-07).
-  async enviar(arquivo) {
+  async enviar(arquivoFrente, arquivoVerso) {
     const form = new FormData();
-    form.append('arquivo', arquivo);
-    const response = await api.post('/motoristas/me/cnh', form, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    });
+    form.append('arquivoFrente', arquivoFrente);
+    form.append('arquivoVerso', arquivoVerso);
+    const response = await api.post('/motoristas/me/cnh', form);
     return response.data; // MotoristaCnhStatusDTO
   }
 };

@@ -18,30 +18,24 @@
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <!-- Documento: legível, com zoom (abrir em nova aba) -->
         <div class="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 class="text-lg font-bold text-slate-800">Documento da CNH</h2>
+          <h2 class="text-lg font-bold text-slate-800">Documentos da CNH</h2>
           <div v-if="carregandoArquivo" class="mt-4 flex h-72 items-center justify-center rounded-xl bg-slate-100 animate-pulse" role="status">
             <span class="text-sm text-slate-500">Carregando documento...</span>
           </div>
-          <div v-else-if="!urlArquivo" class="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-700" role="alert">
+          <div v-else-if="!urlsArquivo.frente || !urlsArquivo.verso" class="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-700" role="alert">
             {{ erroArquivo }}
           </div>
-          <template v-else>
-            <button
-              type="button"
-              class="mt-4 block w-full cursor-zoom-in overflow-hidden rounded-xl border border-slate-200"
-              title="Clique para abrir em nova aba"
-              @click="abrirEmNovaAba"
-            >
-              <img :src="urlArquivo" alt="Documento da CNH enviado pelo motorista" class="w-full" />
-            </button>
-            <button
-              type="button"
-              class="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 underline hover:text-slate-900"
-              @click="abrirEmNovaAba"
-            >
-              <ExternalLink :size="16" /> Abrir em nova aba
-            </button>
-          </template>
+          <div v-else class="mt-4 grid gap-4">
+            <div v-for="lado in ladosCnh" :key="lado.chave">
+              <p class="mb-2 text-sm font-semibold text-slate-600">{{ lado.rotulo }}</p>
+              <button type="button" class="block w-full cursor-zoom-in overflow-hidden rounded-xl border border-slate-200" title="Clique para abrir em nova aba" @click="abrirEmNovaAba(lado.chave)">
+                <img :src="urlsArquivo[lado.chave]" :alt="`${lado.rotulo} da CNH enviada pelo motorista`" class="w-full" />
+              </button>
+              <button type="button" class="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 underline hover:text-slate-900" @click="abrirEmNovaAba(lado.chave)">
+                <ExternalLink :size="16" /> Abrir {{ lado.rotulo.toLowerCase() }} em nova aba
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Dados + decisão -->
@@ -190,9 +184,13 @@ const hoje = new Date().toISOString().slice(0, 10)
 const motorista = ref(typeof window.history.state?.motorista === 'object' && window.history.state.motorista ? window.history.state.motorista : null)
 const carregando = ref(!motorista.value)
 const carregandoArquivo = ref(true)
-const urlArquivo = ref('')
+const urlsArquivo = ref({ frente: '', verso: '' })
 const erroArquivo = ref('')
-let objetoUrl = null
+const objetosUrl = []
+const ladosCnh = [
+  { chave: 'frente', rotulo: 'Frente' },
+  { chave: 'verso', rotulo: 'Verso' }
+]
 
 const validadeConferida = ref(motorista.value?.validadeCnh || '')
 const processando = ref(false)
@@ -218,23 +216,29 @@ const garantirMotorista = async () => {
 
 const carregarArquivo = async () => {
   carregandoArquivo.value = true
+  erroArquivo.value = ''
   try {
-    const resposta = await adminService.obterArquivoCnh(perfilId)
-    objetoUrl = URL.createObjectURL(resposta.data)
-    urlArquivo.value = objetoUrl
+    const [frente, verso] = await Promise.all([
+      adminService.obterArquivoCnh(perfilId, 'frente'),
+      adminService.obterArquivoCnh(perfilId, 'verso')
+    ])
+    urlsArquivo.value = {
+      frente: URL.createObjectURL(frente.data),
+      verso: URL.createObjectURL(verso.data)
+    }
+    objetosUrl.push(urlsArquivo.value.frente, urlsArquivo.value.verso)
   } catch (error) {
-    urlArquivo.value = ''
-    // 404 = o motorista ainda não enviou o documento; outros erros = falha real
+    urlsArquivo.value = { frente: '', verso: '' }
     erroArquivo.value = error.response?.status === 404
-      ? 'Este motorista ainda não enviou o documento da CNH.'
-      : 'Não foi possível carregar o documento. Tente novamente.'
+      ? 'Este motorista ainda não enviou as duas imagens da CNH.'
+      : 'Não foi possível carregar os documentos. Tente novamente.'
   } finally {
     carregandoArquivo.value = false
   }
 }
 
-const abrirEmNovaAba = () => {
-  if (urlArquivo.value) window.open(urlArquivo.value, '_blank')
+const abrirEmNovaAba = (lado) => {
+  if (urlsArquivo.value[lado]) window.open(urlsArquivo.value[lado], '_blank')
 }
 
 const motivoValido = computed(() => {
@@ -308,6 +312,6 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  if (objetoUrl) URL.revokeObjectURL(objetoUrl)
+  objetosUrl.forEach(url => URL.revokeObjectURL(url))
 })
 </script>
