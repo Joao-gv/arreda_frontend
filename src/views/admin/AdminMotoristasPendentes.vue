@@ -30,6 +30,7 @@
               <th class="px-4 py-3 font-semibold">CNH</th>
               <th class="px-4 py-3 font-semibold">Validade</th>
               <th class="px-4 py-3 font-semibold">Status</th>
+              <th class="px-4 py-3 font-semibold text-right">Ação</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -40,8 +41,16 @@
               <td class="px-4 py-3 text-slate-600 tabular-nums">{{ formatarData(m.validadeCnh) }}</td>
               <td class="px-4 py-3">
                 <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">
-                  {{ m.statusValidacao }}
+                  {{ rotuloStatus(m.statusCnh) }}
                 </span>
+              </td>
+              <td class="px-4 py-3 text-right">
+                <router-link
+                  :to="{ name: 'AdminCnhDetalhe', params: { perfilId: m.perfilId }, state: { motorista: m } }"
+                  class="inline-block bg-slate-900 text-white px-4 py-2 rounded-full font-bold text-xs hover:bg-slate-700 transition"
+                >
+                  Analisar
+                </router-link>
               </td>
             </tr>
           </tbody>
@@ -74,6 +83,12 @@ const carregar = async () => {
 
 // LocalDate chega como "2027-05-10": formata sem converter fuso
 const formatarData = (data) => (data ? data.split('-').reverse().join('/') : '—')
+
+// O DTO traz statusCnh (o antigo statusValidacao não existe no backend)
+const rotuloStatus = (status) => {
+  const rotulos = { PENDENTE: 'Aguardando análise', APROVADA: 'Aprovada', REJEITADA: 'Rejeitada' }
+  return rotulos[status] || 'Aguardando análise'
+}
 
 onMounted(carregar)
 </script>
