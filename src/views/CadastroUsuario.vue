@@ -43,11 +43,28 @@
           </div>
 
           <div>
-            <label class="block text-sm font-bold text-gray-700 mb-1">E-mail Acadêmico</label>
-            <div class="flex items-center p-3 border border-gray-300 rounded-xl focus-within:ring-2 focus-within:ring-arreda-green transition">
+            <label for="cadastro-email" class="block text-sm font-bold text-gray-700 mb-1">E-mail Acadêmico</label>
+            <div
+              class="flex items-center p-3 border rounded-xl focus-within:ring-2 focus-within:ring-arreda-green transition"
+              :class="erroEmail ? 'border-red-400' : 'border-gray-300'"
+            >
               <Mail class="text-gray-400 mr-3" :size="20" />
-              <input v-model="form.email" type="email" placeholder="nome@academico.ifmg.edu.br" required class="w-full bg-transparent outline-none" />
+              <input
+                id="cadastro-email"
+                v-model="form.email"
+                name="email"
+                autocomplete="email"
+                type="email"
+                placeholder="nome@academico.ifmg.edu.br"
+                required
+                class="w-full bg-transparent outline-none"
+                @blur="validarCampoEmail"
+                @input="reavaliarSeTocado"
+              />
             </div>
+            <p v-if="erroEmail" class="mt-1 text-xs font-bold text-red-600" role="alert">{{ erroEmail }}</p>
+            <p v-else class="mt-1 text-xs text-gray-500">Use seu e-mail do IFMG</p>
+            <p class="mt-0.5 text-xs text-gray-400">O Arreda é exclusivo da comunidade do IFMG.</p>
           </div>
 
           <div>
@@ -141,11 +158,16 @@ import { useRouter } from 'vue-router'
 import { useToast } from '../composables/useToast.js'
 import { User, Mail, Phone, IdCard, Lock, Camera } from 'lucide-vue-next'
 import { usuarioService } from '../services/usuarioService.js'
+import { avaliarEmailInstitucional } from '../utils/emailInstitucional.js'
 import Toast from './Toast.vue'
 
 const router = useRouter()
 const { dispararToast } = useToast()
 const loading = ref(false)
+
+// Erro de e-mail exibido junto ao campo: vem da validação local (no blur)
+// ou da mensagem do backend quando o cadastro é rejeitado (S8-06).
+const erroEmail = ref('')
 
 const form = ref({
   nome: '',
@@ -160,6 +182,16 @@ const form = ref({
 })
 
 const previewFoto = ref(null)
+
+const validarCampoEmail = () => {
+  const avaliacao = avaliarEmailInstitucional(form.value.email)
+  erroEmail.value = avaliacao.valido ? '' : avaliacao.mensagem
+}
+
+// Depois do primeiro blur, reavalia a cada tecla para o erro sumir ao corrigir
+const reavaliarSeTocado = () => {
+  if (erroEmail.value) validarCampoEmail()
+}
 
 const handleFotoUpload = (event) => {
   const arquivo = event.target.files[0]
@@ -194,9 +226,22 @@ const handleCadastro = async () => {
     router.push({ name: 'VerifiqueEmail', state: { email: form.value.email.trim() } })
   } catch (error) {
     const dadosErro = error.response?.data
-    const errorMessage = Array.isArray(dadosErro) && dadosErro.length > 0
-    ? dadosErro[0].mensagem
-    : (dadosErro?.erro || 'Erro ao realizar cadastro.')
+
+    // S8-06: rejeição de e-mail institucional vem como lista de validação
+    // ({ campo: 'email', mensagem: ... }) — exibida junto ao campo, não no toast.
+    if (Array.isArray(dadosErro)) {
+      const erroEmailBackend = dadosErro.find(erro => erro.campo === 'email')
+      if (erroEmailBackend) {
+        erroEmail.value = erroEmailBackend.mensagem
+      }
+      const outroErro = dadosErro.find(erro => erro.campo !== 'email')
+      if (outroErro) {
+        dispararToast(outroErro.mensagem, 'error')
+      }
+      return
+    }
+
+    const errorMessage = dadosErro?.erro || 'Erro ao realizar cadastro.'
     dispararToast(errorMessage, 'error')
   } finally {
     loading.value = false
