@@ -48,6 +48,22 @@
             <p class="text-gray-600 mt-1 flex items-center gap-2">
               {{ reserva.origem }} <ArrowRight :size="16" class="text-gray-400"/> {{ reserva.destino }}
             </p>
+            <button
+              v-if="reserva.statusParticipacao === 'CONFIRMADO'"
+              type="button"
+              @click="formulariosCancelamentoPassageiro[reserva.idCarona] = !formulariosCancelamentoPassageiro[reserva.idCarona]"
+              class="mt-4 px-4 py-2 rounded-xl border border-red-200 text-red-700 font-bold text-sm hover:bg-red-50 transition"
+            >Cancelar participação</button>
+            <form v-if="formulariosCancelamentoPassageiro[reserva.idCarona]" class="mt-3 w-full max-w-xl space-y-2" @submit.prevent="cancelarParticipacaoPassageiro(reserva)">
+              <label :for="`motivo-cancelamento-${reserva.idCarona}`" class="block text-sm font-semibold text-gray-700">Motivo do cancelamento</label>
+              <textarea :id="`motivo-cancelamento-${reserva.idCarona}`" v-model="motivosCancelamentoPassageiro[reserva.idCarona]" required maxlength="1000" rows="3" class="w-full rounded-xl border border-gray-300 p-3 focus:border-arreda-green focus:outline-none focus:ring-1 focus:ring-arreda-green" placeholder="Conte ao motorista por que está cancelando"></textarea>
+              <div class="flex gap-2">
+                <button type="submit" :disabled="!motivosCancelamentoPassageiro[reserva.idCarona]?.trim() || carregandoCancelamentoPassageiro[reserva.idCarona]" class="px-4 py-2 rounded-xl bg-red-600 text-white font-bold text-sm hover:bg-red-700 disabled:opacity-50">
+                  {{ carregandoCancelamentoPassageiro[reserva.idCarona] ? 'Cancelando...' : 'Confirmar cancelamento' }}
+                </button>
+                <button type="button" @click="formulariosCancelamentoPassageiro[reserva.idCarona] = false" class="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 font-bold text-sm hover:bg-gray-200">Voltar</button>
+              </div>
+            </form>
           </div>
         </div>
       </div>
@@ -82,6 +98,13 @@
             >
               <Users :size="16" /> {{ participacoesVisiveis[carona.idCarona] ? 'Ocultar Pedidos' : 'Ver Pedidos' }}
             </button>
+            <button
+              v-if="carona.statusCarona === 'ATIVA' || carona.statusCarona === 'LOTADA'"
+              type="button"
+              :disabled="cancelandoCarona[carona.idCarona]"
+              @click="cancelarCarona(carona)"
+              class="px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 font-bold rounded-xl transition text-sm disabled:opacity-50"
+            >{{ cancelandoCarona[carona.idCarona] ? 'Cancelando...' : 'Cancelar carona' }}</button>
           </div>
 
           <!-- Seção de Participações -->
@@ -112,6 +135,14 @@
                   <button @click="responderParticipacao(carona.idCarona, participacao.idParticipacao, 'rejeitar')" class="px-3 py-1.5 bg-red-100 text-red-600 font-bold rounded-lg text-xs hover:bg-red-200 transition flex items-center gap-1">
                     <XCircle :size="14" /> Recusar
                   </button>
+                </div>
+                <div v-if="participacao.status === 'CONFIRMADO'" class="w-full md:w-auto">
+                  <button type="button" @click="formulariosCancelamentoMotorista[participacao.idParticipacao] = !formulariosCancelamentoMotorista[participacao.idParticipacao]" class="px-3 py-1.5 bg-red-100 text-red-700 font-bold rounded-lg text-xs hover:bg-red-200 transition">Cancelar participação</button>
+                  <form v-if="formulariosCancelamentoMotorista[participacao.idParticipacao]" class="mt-2 space-y-2" @submit.prevent="cancelarPassageiro(carona.idCarona, participacao)">
+                    <label :for="`motivo-motorista-${participacao.idParticipacao}`" class="sr-only">Motivo para cancelar a participação</label>
+                    <textarea :id="`motivo-motorista-${participacao.idParticipacao}`" v-model="motivosCancelamentoMotorista[participacao.idParticipacao]" required maxlength="1000" rows="2" class="w-full rounded-lg border border-gray-300 p-2 text-sm focus:border-arreda-green focus:outline-none focus:ring-1 focus:ring-arreda-green" placeholder="Motivo obrigatório"></textarea>
+                    <button type="submit" :disabled="!motivosCancelamentoMotorista[participacao.idParticipacao]?.trim() || carregandoCancelamentoMotorista[participacao.idParticipacao]" class="px-3 py-1.5 bg-red-600 text-white font-bold rounded-lg text-xs hover:bg-red-700 disabled:opacity-50">{{ carregandoCancelamentoMotorista[participacao.idParticipacao] ? 'Cancelando...' : 'Confirmar' }}</button>
+                  </form>
                 </div>
               </li>
             </ul>
@@ -146,6 +177,13 @@ const historico = ref({
 const participacoesVisiveis = reactive({})
 const participacoesData = reactive({})
 const carregandoParticipacoes = reactive({})
+const formulariosCancelamentoPassageiro = reactive({})
+const motivosCancelamentoPassageiro = reactive({})
+const carregandoCancelamentoPassageiro = reactive({})
+const formulariosCancelamentoMotorista = reactive({})
+const motivosCancelamentoMotorista = reactive({})
+const carregandoCancelamentoMotorista = reactive({})
+const cancelandoCarona = reactive({})
 
 const obterFotoUrl = (idUsuario) => {
   if (!idUsuario) return null
@@ -169,6 +207,59 @@ const carregarHistorico = async () => {
     console.error(error)
   } finally {
     loading.value = false
+  }
+}
+
+const cancelarParticipacaoPassageiro = async (reserva) => {
+  const motivo = motivosCancelamentoPassageiro[reserva.idCarona]?.trim()
+  if (!motivo || !window.confirm('O cancelamento da sua vaga será imediato. Deseja continuar?')) return
+  carregandoCancelamentoPassageiro[reserva.idCarona] = true
+  try {
+    await caronaService.cancelarParticipacaoPassageiro(reserva.idCarona, motivo)
+    reserva.statusParticipacao = 'CANCELADO'
+    formulariosCancelamentoPassageiro[reserva.idCarona] = false
+    dispararToast('Participação cancelada. O motorista recebeu o motivo por e-mail.', 'success')
+  } catch (error) {
+    dispararToast(error.response?.data?.erro || error.response?.data || 'Erro ao cancelar participação', 'error')
+  } finally {
+    carregandoCancelamentoPassageiro[reserva.idCarona] = false
+  }
+}
+
+const cancelarPassageiro = async (idCarona, participacao) => {
+  const motivo = motivosCancelamentoMotorista[participacao.idParticipacao]?.trim()
+  if (!motivo || !window.confirm(`Cancelar a participação de ${participacao.nomePassageiro}?`)) return
+  carregandoCancelamentoMotorista[participacao.idParticipacao] = true
+  try {
+    await caronaService.cancelarPassageiro(idCarona, participacao.idParticipacao, motivo)
+    participacao.status = 'CANCELADO'
+    formulariosCancelamentoMotorista[participacao.idParticipacao] = false
+    dispararToast('Participação cancelada. O passageiro recebeu o motivo por e-mail.', 'success')
+    const carona = historico.value.comoMotorista.find(item => item.idCarona === idCarona)
+    if (carona?.statusCarona === 'LOTADA') carona.statusCarona = 'ATIVA'
+  } catch (error) {
+    dispararToast(error.response?.data?.erro || error.response?.data || 'Erro ao cancelar participação', 'error')
+  } finally {
+    carregandoCancelamentoMotorista[participacao.idParticipacao] = false
+  }
+}
+
+const cancelarCarona = async (carona) => {
+  if (!window.confirm('Cancelar esta carona para todos os participantes?')) return
+  cancelandoCarona[carona.idCarona] = true
+  try {
+    await caronaService.cancelarCarona(carona.idCarona)
+    carona.statusCarona = 'CANCELADA'
+    participacoesData[carona.idCarona]?.forEach(participacao => {
+      if (participacao.status === 'PENDENTE' || participacao.status === 'CONFIRMADO') {
+        participacao.status = 'CANCELADO'
+      }
+    })
+    dispararToast('Carona cancelada. Os participantes foram avisados por e-mail.', 'success')
+  } catch (error) {
+    dispararToast(error.response?.data?.erro || error.response?.data || 'Erro ao cancelar carona', 'error')
+  } finally {
+    cancelandoCarona[carona.idCarona] = false
   }
 }
 
