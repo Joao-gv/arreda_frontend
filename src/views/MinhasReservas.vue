@@ -153,12 +153,58 @@
 
     </div>
   </div>
+
+  <Teleport to="body">
+    <div
+      v-if="confirmacaoCancelamento"
+      class="fixed inset-0 z-[1100] flex items-center justify-center bg-gray-950/55 p-4"
+      @click.self="fecharConfirmacaoCancelamento"
+      @keydown.esc="fecharConfirmacaoCancelamento"
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-confirmacao-cancelamento"
+        class="w-full max-w-md rounded-3xl border border-gray-100 bg-white p-6 shadow-2xl sm:p-7"
+      >
+        <div class="flex items-start gap-4">
+          <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+            <TriangleAlert :size="25" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 id="titulo-confirmacao-cancelamento" class="text-xl font-extrabold text-arreda-dark">
+              {{ confirmacaoCancelamento.titulo }}
+            </h2>
+            <p class="mt-2 text-sm leading-6 text-gray-600">{{ confirmacaoCancelamento.mensagem }}</p>
+          </div>
+        </div>
+        <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            :disabled="processandoConfirmacaoCancelamento"
+            class="rounded-xl border border-gray-200 px-5 py-3 font-bold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+            @click="fecharConfirmacaoCancelamento"
+          >
+            Voltar
+          </button>
+          <button
+            type="button"
+            :disabled="processandoConfirmacaoCancelamento"
+            class="rounded-xl bg-red-600 px-5 py-3 font-bold text-white transition hover:bg-red-700 disabled:cursor-wait disabled:opacity-60"
+            @click="confirmarCancelamento"
+          >
+            {{ processandoConfirmacaoCancelamento ? 'Cancelando...' : 'Confirmar cancelamento' }}
+          </button>
+        </div>
+      </section>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
 import { ref, onMounted, reactive } from 'vue'
 import { useToast } from '../composables/useToast.js'
-import { Car, ArrowRight, CalendarClock, CheckCircle, XCircle, Inbox, Users } from 'lucide-vue-next'
+import { Car, ArrowRight, CalendarClock, CheckCircle, XCircle, Inbox, Users, TriangleAlert } from 'lucide-vue-next'
 import { usuarioService } from '../services/usuarioService.js'
 import { caronaService } from '../services/caronaService.js'
 import AvatarUsuario from '../components/AvatarUsuario.vue'
@@ -184,6 +230,8 @@ const formulariosCancelamentoMotorista = reactive({})
 const motivosCancelamentoMotorista = reactive({})
 const carregandoCancelamentoMotorista = reactive({})
 const cancelandoCarona = reactive({})
+const confirmacaoCancelamento = ref(null)
+const processandoConfirmacaoCancelamento = ref(false)
 
 const obterFotoUrl = (idUsuario) => {
   if (!idUsuario) return null
@@ -212,15 +260,25 @@ const carregarHistorico = async () => {
 
 const cancelarParticipacaoPassageiro = async (reserva) => {
   const motivo = motivosCancelamentoPassageiro[reserva.idCarona]?.trim()
-  if (!motivo || !window.confirm('O cancelamento da sua vaga será imediato. Deseja continuar?')) return
+  if (!motivo) return
+  solicitarConfirmacaoCancelamento(
+    'Cancelar participação?',
+    'O cancelamento da sua vaga será imediato. Deseja continuar?',
+    () => efetivarCancelamentoParticipacaoPassageiro(reserva, motivo)
+  )
+}
+
+const efetivarCancelamentoParticipacaoPassageiro = async (reserva, motivo) => {
   carregandoCancelamentoPassageiro[reserva.idCarona] = true
   try {
     await caronaService.cancelarParticipacaoPassageiro(reserva.idCarona, motivo)
     reserva.statusParticipacao = 'CANCELADO'
     formulariosCancelamentoPassageiro[reserva.idCarona] = false
     dispararToast('Participação cancelada. O motorista recebeu o motivo por e-mail.', 'success')
+    return true
   } catch (error) {
     dispararToast(error.response?.data?.erro || error.response?.data || 'Erro ao cancelar participação', 'error')
+    return false
   } finally {
     carregandoCancelamentoPassageiro[reserva.idCarona] = false
   }
@@ -228,7 +286,15 @@ const cancelarParticipacaoPassageiro = async (reserva) => {
 
 const cancelarPassageiro = async (idCarona, participacao) => {
   const motivo = motivosCancelamentoMotorista[participacao.idParticipacao]?.trim()
-  if (!motivo || !window.confirm(`Cancelar a participação de ${participacao.nomePassageiro}?`)) return
+  if (!motivo) return
+  solicitarConfirmacaoCancelamento(
+    'Cancelar participação?',
+    `Cancelar a participação de ${participacao.nomePassageiro}?`,
+    () => efetivarCancelamentoPassageiro(idCarona, participacao, motivo)
+  )
+}
+
+const efetivarCancelamentoPassageiro = async (idCarona, participacao, motivo) => {
   carregandoCancelamentoMotorista[participacao.idParticipacao] = true
   try {
     await caronaService.cancelarPassageiro(idCarona, participacao.idParticipacao, motivo)
@@ -237,15 +303,24 @@ const cancelarPassageiro = async (idCarona, participacao) => {
     dispararToast('Participação cancelada. O passageiro recebeu o motivo por e-mail.', 'success')
     const carona = historico.value.comoMotorista.find(item => item.idCarona === idCarona)
     if (carona?.statusCarona === 'LOTADA') carona.statusCarona = 'ATIVA'
+    return true
   } catch (error) {
     dispararToast(error.response?.data?.erro || error.response?.data || 'Erro ao cancelar participação', 'error')
+    return false
   } finally {
     carregandoCancelamentoMotorista[participacao.idParticipacao] = false
   }
 }
 
 const cancelarCarona = async (carona) => {
-  if (!window.confirm('Cancelar esta carona para todos os participantes?')) return
+  solicitarConfirmacaoCancelamento(
+    'Cancelar carona?',
+    'Esta ação cancela a carona para todos os participantes. Deseja continuar?',
+    () => efetivarCancelamentoCarona(carona)
+  )
+}
+
+const efetivarCancelamentoCarona = async (carona) => {
   cancelandoCarona[carona.idCarona] = true
   try {
     await caronaService.cancelarCarona(carona.idCarona)
@@ -256,10 +331,30 @@ const cancelarCarona = async (carona) => {
       }
     })
     dispararToast('Carona cancelada. Os participantes foram avisados por e-mail.', 'success')
+    return true
   } catch (error) {
     dispararToast(error.response?.data?.erro || error.response?.data || 'Erro ao cancelar carona', 'error')
+    return false
   } finally {
     cancelandoCarona[carona.idCarona] = false
+  }
+}
+
+const solicitarConfirmacaoCancelamento = (titulo, mensagem, executar) => {
+  confirmacaoCancelamento.value = { titulo, mensagem, executar }
+}
+
+const fecharConfirmacaoCancelamento = () => {
+  if (!processandoConfirmacaoCancelamento.value) confirmacaoCancelamento.value = null
+}
+
+const confirmarCancelamento = async () => {
+  if (!confirmacaoCancelamento.value || processandoConfirmacaoCancelamento.value) return
+  processandoConfirmacaoCancelamento.value = true
+  try {
+    if (await confirmacaoCancelamento.value.executar()) confirmacaoCancelamento.value = null
+  } finally {
+    processandoConfirmacaoCancelamento.value = false
   }
 }
 
