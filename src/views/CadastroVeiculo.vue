@@ -124,9 +124,15 @@ const veiculo = ref({
 
 const salvarVeiculo = async () => {
   loading.value = true
-  try
- {
+  try {
     await usuarioService.cadastrarVeiculo(veiculo.value)
+    veiculo.value = {
+      placa: '',
+      marca: '',
+      modelo: '',
+      cor: '',
+      capacidadePassageiros: ''
+    }
     dispararToast('Veículo salvo com sucesso!', 'success')
     router.push('/painel-motorista')
   } catch (error) {

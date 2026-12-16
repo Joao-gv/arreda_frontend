@@ -2,8 +2,16 @@ import api from './api.js';
 import { API_BASE_URL } from '../environments/environments.js';
 
 export const usuarioService = {
-  async register(usuarioCreateDTO) {
-    const response = await api.post('/usuarios/register', usuarioCreateDTO);
+  async register(usuarioCreateDTO, foto = null) {
+    let corpo = usuarioCreateDTO
+
+    if (foto) {
+      corpo = new FormData()
+      corpo.append('usuario', new Blob([JSON.stringify(usuarioCreateDTO)], { type: 'application/json' }))
+      corpo.append('foto', foto)
+    }
+
+    const response = await api.post('/usuarios/register', corpo)
     return response.data;
   },
 

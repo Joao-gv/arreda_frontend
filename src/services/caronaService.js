@@ -21,6 +21,11 @@ export const caronaService = {
     return response.data;
   },
 
+  async cancelarParticipacaoPassageiro(idCarona, motivo) {
+    const response = await api.post(`/caronas/${idCarona}/cancelar-participacao`, { motivo });
+    return response.data;
+  },
+
   async getParticipacoes(idCarona) {
     const response = await api.get(`/caronas/${idCarona}/participacoes`);
     return response.data;
@@ -33,6 +38,16 @@ export const caronaService = {
 
   async rejeitarPassageiro(idCarona, idParticipacao) {
     const response = await api.put(`/caronas/${idCarona}/participacoes/${idParticipacao}/rejeitar`);
+    return response.data;
+  },
+
+  async cancelarPassageiro(idCarona, idParticipacao, motivo) {
+    const response = await api.put(`/caronas/${idCarona}/participacoes/${idParticipacao}/cancelar`, { motivo });
+    return response.data;
+  },
+
+  async cancelarCarona(idCarona) {
+    const response = await api.put(`/caronas/${idCarona}/cancelar`);
     return response.data;
   }
 };
