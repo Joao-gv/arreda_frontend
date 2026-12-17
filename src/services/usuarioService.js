@@ -2,8 +2,16 @@ import api from './api.js';
 import { API_BASE_URL } from '../environments/environments.js';
 
 export const usuarioService = {
-  async register(usuarioCreateDTO) {
-    const response = await api.post('/usuarios/register', usuarioCreateDTO);
+  async register(usuarioCreateDTO, foto = null) {
+    let corpo = usuarioCreateDTO
+
+    if (foto) {
+      corpo = new FormData()
+      corpo.append('usuario', new Blob([JSON.stringify(usuarioCreateDTO)], { type: 'application/json' }))
+      corpo.append('foto', foto)
+    }
+
+    const response = await api.post('/usuarios/register', corpo)
     return response.data;
   },
 
@@ -17,8 +25,13 @@ export const usuarioService = {
     return response.data; // List<VeiculoResponseDTO>
   },
 
-  async criarPerfilMotorista(perfilDTO) {
-    const response = await api.post('/motorista/perfil', perfilDTO);
+  async criarPerfilMotorista(perfilDTO, arquivoFrente, arquivoVerso) {
+    const dados = new FormData();
+    dados.append('cnh', perfilDTO.cnh);
+    dados.append('validadeCnh', perfilDTO.validadeCnh);
+    dados.append('arquivoFrente', arquivoFrente);
+    dados.append('arquivoVerso', arquivoVerso);
+    const response = await api.post('/motorista/perfil', dados);
     return response.data;
   },
 
@@ -41,10 +54,7 @@ export const usuarioService = {
     const dados = new FormData();
     dados.append('foto', arquivo);
 
-    const response = await api.post('/usuarios/me/foto', dados, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress
-    });
+    const response = await api.post('/usuarios/me/foto', dados, { onUploadProgress });
     return response.data;
   },
 

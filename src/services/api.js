@@ -2,14 +2,17 @@ import axios from 'axios';
 
 const api = axios.create({
   baseURL: 'http://localhost:8080/api', 
-  timeout: 10000,
-  headers: {
-    'Content-Type': 'application/json',
-  }
+  timeout: 10000
 });
 
 api.interceptors.request.use(
   (config) => {
+    // O navegador define multipart/form-data com o boundary correto para FormData.
+    // Remova qualquer Content-Type herdado que possa forçar application/json.
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      config.headers.delete('Content-Type');
+    }
+
     const token = localStorage.getItem('@arreda:token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;

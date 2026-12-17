@@ -122,6 +122,66 @@
           </form>
         </section>
 
+        <section
+          v-if="perfil.ehMotorista"
+          class="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8"
+          aria-labelledby="cnh-titulo"
+        >
+          <h3 id="cnh-titulo" class="text-xl font-bold text-gray-900">Habilitação (CNH)</h3>
+
+          <div v-if="carregandoCnh" class="mt-4 text-sm text-gray-500" role="status">Carregando status da CNH...</div>
+
+          <div v-else-if="erroCnh" class="mt-4">
+            <p class="text-sm text-red-600" role="alert">{{ erroCnh }}</p>
+            <button type="button" class="mt-2 text-sm font-bold text-gray-700 underline" @click="carregarCnh">Tentar novamente</button>
+          </div>
+
+          <template v-else>
+            <div
+              class="mt-4 rounded-2xl border p-4"
+              :class="{
+                'border-amber-300 bg-amber-50': statusCnh === 'PENDENTE',
+                'border-emerald-300 bg-emerald-50': statusCnh === 'APROVADA',
+                'border-red-300 bg-red-50': statusCnh === 'REJEITADA',
+                'border-gray-200 bg-gray-50': statusCnh === 'NAO_ENVIADA'
+              }"
+              role="status"
+            >
+              <p class="font-bold" :class="coresTextoCnh[statusCnh]">{{ rotulosCnh[statusCnh] }}</p>
+              <p v-if="statusCnh === 'REJEITADA' && cnh.motivoRejeicao" class="mt-2 text-sm text-red-700">
+                <span class="font-bold">Motivo da rejeição:</span> {{ cnh.motivoRejeicao }}
+              </p>
+              <p v-if="statusCnh === 'APROVADA' && cnh.validadeCnh" class="mt-2 text-sm text-emerald-700">
+                Validade da CNH: {{ formatarDataCnh(cnh.validadeCnh) }}
+              </p>
+              <p v-if="statusCnh === 'NAO_ENVIADA'" class="mt-2 text-xs text-gray-600">Envie os dois lados da CNH para iniciar a análise.</p>
+              <p v-else-if="statusCnh === 'PENDENTE'" class="mt-2 text-xs text-gray-600">A coordenação analisa o documento em até 3 dias úteis.</p>
+            </div>
+
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <label class="block rounded-xl border border-gray-300 p-3 text-sm font-bold text-gray-700">
+                Frente da CNH
+                <input type="file" accept="image/jpeg,image/png" class="mt-2 block w-full text-xs" :disabled="enviandoCnh" @change="selecionarCnh($event, 'frente')" />
+                <span v-if="arquivoCnhFrente" class="mt-1 block truncate text-xs font-normal text-gray-500">{{ arquivoCnhFrente.name }}</span>
+              </label>
+              <label class="block rounded-xl border border-gray-300 p-3 text-sm font-bold text-gray-700">
+                Verso da CNH
+                <input type="file" accept="image/jpeg,image/png" class="mt-2 block w-full text-xs" :disabled="enviandoCnh" @change="selecionarCnh($event, 'verso')" />
+                <span v-if="arquivoCnhVerso" class="mt-1 block truncate text-xs font-normal text-gray-500">{{ arquivoCnhVerso.name }}</span>
+              </label>
+            </div>
+            <button
+              type="button"
+              :disabled="enviandoCnh || !arquivoCnhFrente || !arquivoCnhVerso"
+              class="mt-3 rounded-xl bg-arreda-green px-4 py-2.5 font-bold text-white transition hover:bg-arreda-dark disabled:cursor-not-allowed disabled:opacity-50"
+              @click="enviarCnh"
+            >
+              {{ enviandoCnh ? 'Enviando...' : (statusCnh === 'NAO_ENVIADA' ? 'Enviar para análise' : 'Reenviar para análise') }}
+            </button>
+            <p class="mt-1 text-xs text-gray-500">Envie frente e verso em JPEG ou PNG, até 2 MB por imagem.</p>
+          </template>
+        </section>
+
         <ExcluirConta />
       </div>
     </div>
@@ -136,6 +196,7 @@ import ExcluirConta from '../components/ExcluirConta.vue'
 import { useAuth } from '../composables/useAuth.js'
 import { useToast } from '../composables/useToast.js'
 import { usuarioService } from '../services/usuarioService.js'
+import { cnhService } from '../services/cnhService.js'
 
 const TAMANHO_MAXIMO_BYTES = 2 * 1024 * 1024
 const tiposPermitidos = ['image/jpeg', 'image/png']
@@ -283,6 +344,78 @@ function mensagemErro(error, padrao) {
   return dados?.erro || dados?.message || padrao
 }
 
-onMounted(carregarPerfil)
+// S8-10: status da CNH do motorista, visível no perfil (PENDENTE/APROVADA/REJEITADA)
+const carregandoCnh = ref(false)
+const erroCnh = ref('')
+const enviandoCnh = ref(false)
+const arquivoCnhFrente = ref(null)
+const arquivoCnhVerso = ref(null)
+const cnh = reactive({ statusCnh: null, motivoRejeicao: '', validadeCnh: null, avaliadoEm: null })
+
+const statusCnh = computed(() => cnh.statusCnh || 'NAO_ENVIADA')
+const rotulosCnh = {
+  NAO_ENVIADA: 'Documento não enviado',
+  PENDENTE: 'CNH em análise pela coordenação',
+  APROVADA: 'CNH aprovada',
+  REJEITADA: 'CNH rejeitada'
+}
+const coresTextoCnh = {
+  NAO_ENVIADA: 'text-gray-700',
+  PENDENTE: 'text-amber-700',
+  APROVADA: 'text-emerald-700',
+  REJEITADA: 'text-red-700'
+}
+
+const formatarDataCnh = (data) => (data ? new Date(data).toLocaleDateString('pt-BR') : '—')
+
+const carregarCnh = async () => {
+  carregandoCnh.value = true
+  erroCnh.value = ''
+  try {
+    Object.assign(cnh, await cnhService.obterStatus())
+  } catch {
+    erroCnh.value = 'Não foi possível carregar o status da sua CNH.'
+  } finally {
+    carregandoCnh.value = false
+  }
+}
+
+const selecionarCnh = (event, lado) => {
+  const arquivo = event.target.files?.[0]
+  event.target.value = ''
+  if (!arquivo || enviandoCnh.value) return
+
+  if (!tiposPermitidos.includes(arquivo.type)) {
+    dispararToast('Envie cada lado da CNH em JPEG ou PNG.', 'error')
+    return
+  }
+  if (arquivo.size > TAMANHO_MAXIMO_BYTES) {
+    dispararToast('Cada imagem da CNH deve ter no máximo 2 MB.', 'error')
+    return
+  }
+
+  if (lado === 'frente') arquivoCnhFrente.value = arquivo
+  else arquivoCnhVerso.value = arquivo
+}
+
+const enviarCnh = async () => {
+  if (!arquivoCnhFrente.value || !arquivoCnhVerso.value || enviandoCnh.value) return
+  enviandoCnh.value = true
+  try {
+    Object.assign(cnh, await cnhService.enviar(arquivoCnhFrente.value, arquivoCnhVerso.value))
+    arquivoCnhFrente.value = null
+    arquivoCnhVerso.value = null
+    dispararToast('Frente e verso enviados para análise.', 'success')
+  } catch (error) {
+    dispararToast(mensagemErro(error, 'Não foi possível enviar a CNH.'), 'error')
+  } finally {
+    enviandoCnh.value = false
+  }
+}
+
+onMounted(async () => {
+  await carregarPerfil()
+  if (perfil.ehMotorista) carregarCnh()
+})
 onBeforeUnmount(liberarPreview)
 </script>

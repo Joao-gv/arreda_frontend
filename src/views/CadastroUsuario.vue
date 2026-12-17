@@ -9,29 +9,38 @@
 
       <form @submit.prevent="handleCadastro" class="space-y-6">
 
-        <!--
-        <<div class="flex flex-col items-center justify-center mb-6">
-          <label class="block text-sm font-bold text-gray-700 mb-2">Foto de Perfil</label>
-          
-          <div class="relative group w-32 h-32 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden bg-gray-50 hover:border-arreda-green transition">
-            <img v-if="previewFoto" :src="previewFoto" class="w-full h-full object-cover" />
-            
-            <label v-else class="cursor-pointer w-full h-full flex flex-col items-center justify-center">
-              <Camera class="text-gray-400 group-hover:text-arreda-green transition" :size="32" />
-              <span class="text-[10px] font-bold text-gray-500 mt-1">Adicionar</span>
-              <input type="file" accept="image/*" class="hidden" @change="handleFotoUpload" />
-            </label>
-
-            <button 
-              v-if="previewFoto" 
-              type="button" 
-              @click="removerFoto" 
-              class="absolute inset-0 bg-black bg-opacity-50 text-white text-xs font-bold opacity-0 group-hover:opacity-100 transition flex items-center justify-center"
-            >
-              Alterar Foto
-            </button>
-          </div>
-        </di> -->
+        <div class="mb-6 flex flex-col items-center">
+          <label
+            for="foto-perfil-cadastro"
+            class="group flex cursor-pointer flex-col items-center gap-3 rounded-2xl p-2 focus-within:outline-none focus-within:ring-2 focus-within:ring-arreda-green focus-within:ring-offset-2"
+          >
+            <span class="relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-gray-300 bg-arreda-light text-arreda-dark transition group-hover:border-arreda-green">
+              <img v-if="previewFoto" :src="previewFoto" alt="Prévia da foto de perfil" class="h-full w-full object-cover" />
+              <span v-else class="flex flex-col items-center gap-1 text-xs font-semibold">
+                <Camera :size="28" aria-hidden="true" />
+                Adicionar
+              </span>
+            </span>
+            <span class="text-sm font-bold text-arreda-dark">{{ previewFoto ? 'Trocar foto' : 'Adicionar foto (opcional)' }}</span>
+            <input
+              id="foto-perfil-cadastro"
+              type="file"
+              accept="image/jpeg,image/png"
+              class="sr-only"
+              aria-describedby="foto-perfil-ajuda"
+              @change="handleFotoUpload"
+            />
+          </label>
+          <button
+            v-if="previewFoto"
+            type="button"
+            class="mt-1 rounded-lg px-3 py-1 text-sm font-semibold text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arreda-green"
+            @click="removerFoto"
+          >
+            Remover foto
+          </button>
+          <p id="foto-perfil-ajuda" class="mt-1 text-center text-xs text-gray-500">JPEG ou PNG, até 2 MB.</p>
+        </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div class="md:col-span-2">
@@ -43,11 +52,28 @@
           </div>
 
           <div>
-            <label class="block text-sm font-bold text-gray-700 mb-1">E-mail Acadêmico</label>
-            <div class="flex items-center p-3 border border-gray-300 rounded-xl focus-within:ring-2 focus-within:ring-arreda-green transition">
+            <label for="cadastro-email" class="block text-sm font-bold text-gray-700 mb-1">E-mail Acadêmico</label>
+            <div
+              class="flex items-center p-3 border rounded-xl focus-within:ring-2 focus-within:ring-arreda-green transition"
+              :class="erroEmail ? 'border-red-400' : 'border-gray-300'"
+            >
               <Mail class="text-gray-400 mr-3" :size="20" />
-              <input v-model="form.email" type="email" placeholder="nome@academico.ifmg.edu.br" required class="w-full bg-transparent outline-none" />
+              <input
+                id="cadastro-email"
+                v-model="form.email"
+                name="email"
+                autocomplete="email"
+                type="email"
+                placeholder="nome@academico.ifmg.edu.br"
+                required
+                class="w-full bg-transparent outline-none"
+                @blur="validarCampoEmail"
+                @input="reavaliarSeTocado"
+              />
             </div>
+            <p v-if="erroEmail" class="mt-1 text-xs font-bold text-red-600" role="alert">{{ erroEmail }}</p>
+            <p v-else class="mt-1 text-xs text-gray-500">Use seu e-mail do IFMG</p>
+            <p class="mt-0.5 text-xs text-gray-400">O Arreda é exclusivo da comunidade do IFMG.</p>
           </div>
 
           <div>
@@ -136,16 +162,20 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useToast } from '../composables/useToast.js'
-import { User, Mail, Phone, IdCard, Lock, Camera } from 'lucide-vue-next'
+import { User, Mail, Phone, Lock, Camera } from 'lucide-vue-next'
 import { usuarioService } from '../services/usuarioService.js'
-import Toast from './Toast.vue'
+import { avaliarEmailInstitucional } from '../utils/emailInstitucional.js'
 
 const router = useRouter()
 const { dispararToast } = useToast()
 const loading = ref(false)
+
+// Erro de e-mail exibido junto ao campo: vem da validação local (no blur)
+// ou da mensagem do backend quando o cadastro é rejeitado (S8-06).
+const erroEmail = ref('')
 
 const form = ref({
   nome: '',
@@ -161,17 +191,46 @@ const form = ref({
 
 const previewFoto = ref(null)
 
+const liberarPreviewFoto = () => {
+  if (previewFoto.value) URL.revokeObjectURL(previewFoto.value)
+  previewFoto.value = null
+}
+
+onBeforeUnmount(liberarPreviewFoto)
+
+const validarCampoEmail = () => {
+  const avaliacao = avaliarEmailInstitucional(form.value.email)
+  erroEmail.value = avaliacao.valido ? '' : avaliacao.mensagem
+}
+
+// Depois do primeiro blur, reavalia a cada tecla para o erro sumir ao corrigir
+const reavaliarSeTocado = () => {
+  if (erroEmail.value) validarCampoEmail()
+}
+
 const handleFotoUpload = (event) => {
-  const arquivo = event.target.files[0]
+  const input = event.target
+  const arquivo = input.files?.[0]
+  input.value = ''
   if (!arquivo) return
 
+  if (!['image/jpeg', 'image/png'].includes(arquivo.type)) {
+    dispararToast('Selecione uma imagem JPEG ou PNG.', 'error')
+    return
+  }
+  if (arquivo.size > 2 * 1024 * 1024) {
+    dispararToast('A foto deve ter no máximo 2 MB.', 'error')
+    return
+  }
+
+  liberarPreviewFoto()
   form.value.foto = arquivo
   previewFoto.value = URL.createObjectURL(arquivo)
 }
 
 const removerFoto = () => {
   form.value.foto = null
-  previewFoto.value = null
+  liberarPreviewFoto()
 }
 
 const handleCadastro = async () => {
@@ -187,16 +246,29 @@ const handleCadastro = async () => {
       email: form.value.email,
       senha: form.value.senha,
       telefone: form.value.telefone
-    })
+    }, form.value.foto)
 
     // O login só é liberado após a confirmação do e-mail; o e-mail vai pelo state, não pela URL.
     dispararToast('Cadastro realizado! Confirme seu e-mail para entrar.', 'success')
     router.push({ name: 'VerifiqueEmail', state: { email: form.value.email.trim() } })
   } catch (error) {
     const dadosErro = error.response?.data
-    const errorMessage = Array.isArray(dadosErro) && dadosErro.length > 0
-    ? dadosErro[0].mensagem
-    : (dadosErro?.erro || 'Erro ao realizar cadastro.')
+
+    // S8-06: rejeição de e-mail institucional vem como lista de validação
+    // ({ campo: 'email', mensagem: ... }) — exibida junto ao campo, não no toast.
+    if (Array.isArray(dadosErro)) {
+      const erroEmailBackend = dadosErro.find(erro => erro.campo === 'email')
+      if (erroEmailBackend) {
+        erroEmail.value = erroEmailBackend.mensagem
+      }
+      const outroErro = dadosErro.find(erro => erro.campo !== 'email')
+      if (outroErro) {
+        dispararToast(outroErro.mensagem, 'error')
+      }
+      return
+    }
+
+    const errorMessage = dadosErro?.erro || 'Erro ao realizar cadastro.'
     dispararToast(errorMessage, 'error')
   } finally {
     loading.value = false

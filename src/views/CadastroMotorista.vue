@@ -2,28 +2,7 @@
   <div class="flex-1 bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
     <div class="max-w-2xl w-full">
       
-      <div v-if="statusCnh === 'PENDENTE'" class="bg-white p-8 rounded-3xl shadow-xl border border-gray-100 text-center space-y-6">
-        <div class="w-20 h-20 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mx-auto animate-pulse">
-          <Clock :size="44" />
-        </div>
-        <h2 class="text-3xl font-extrabold text-gray-900">Documentação em Análise</h2>
-        <p class="text-gray-600 max-w-md mx-auto">
-          Nossa equipe da secretaria do campus está avaliando as fotos da sua CNH. Você receberá uma notificação assim que o perfil for liberado!
-        </p>
-        <router-link to="/" class="inline-block bg-gray-900 text-white font-bold px-6 py-3 rounded-xl hover:bg-gray-800 transition">
-          Voltar para a Home
-        </router-link>
-      </div>
-
-      <div v-else-if="statusCnh === 'APROVADO'" class="bg-white p-8 rounded-3xl shadow-xl border border-gray-100 text-center space-y-4">
-        <CheckCircle class="text-green-500 mx-auto" :size="64" />
-        <h2 class="text-2xl font-bold text-gray-900">Seu perfil já está ativo!</h2>
-        <router-link to="/painel-motorista" class="inline-block bg-arreda-green text-white font-bold px-6 py-3 rounded-xl">
-          Ir para o Painel do Carro
-        </router-link>
-      </div>
-
-      <div v-else class="bg-white p-8 rounded-3xl shadow-xl border border-gray-100">
+      <div class="bg-white p-8 rounded-3xl shadow-xl border border-gray-100">
         <div class="mb-8 text-center md:text-left">
           <span class="text-xs font-bold uppercase tracking-wider bg-orange-100 text-orange-700 px-3 py-1 rounded-full">
             Segurança Avançada
@@ -48,12 +27,14 @@
             <div class="border-2 border-dashed border-gray-300 rounded-2xl p-4 text-center bg-gray-50 flex flex-col items-center justify-center min-h-[140px]">
               <ImagePlus class="text-gray-400 mb-1" :size="28" />
               <span class="text-xs font-bold text-gray-600">Foto Frente</span>
-              <input type="file" accept="image/*" class="mt-2 text-xs" />
+              <input type="file" accept="image/jpeg,image/png" class="mt-2 text-xs" @change="selecionarArquivo($event, 'frente')" />
+              <span v-if="arquivoFrente" class="mt-1 max-w-full truncate text-xs text-gray-500">{{ arquivoFrente.name }}</span>
             </div>
             <div class="border-2 border-dashed border-gray-300 rounded-2xl p-4 text-center bg-gray-50 flex flex-col items-center justify-center min-h-[140px]">
               <ImagePlus class="text-gray-400 mb-1" :size="28" />
               <span class="text-xs font-bold text-gray-600">Foto Verso</span>
-              <input type="file" accept="image/*" class="mt-2 text-xs" />
+              <input type="file" accept="image/jpeg,image/png" class="mt-2 text-xs" @change="selecionarArquivo($event, 'verso')" />
+              <span v-if="arquivoVerso" class="mt-1 max-w-full truncate text-xs text-gray-500">{{ arquivoVerso.name }}</span>
             </div>
           </div>
 
@@ -68,36 +49,63 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useToast } from '../composables/useToast.js'
-import { Clock, CheckCircle, ImagePlus } from 'lucide-vue-next'
+import { ImagePlus } from 'lucide-vue-next'
 import { usuarioService } from '../services/usuarioService.js'
 
 const { dispararToast } = useToast()
 const router = useRouter()
 
-const statusCnh = ref(localStorage.getItem('@arreda:statusCnh'))
 const cnh = ref('')
 const validadeCnh = ref('')
+const arquivoFrente = ref(null)
+const arquivoVerso = ref(null)
 const loading = ref(false)
+
+const selecionarArquivo = (event, lado) => {
+  const arquivo = event.target.files?.[0] || null
+  event.target.value = ''
+  if (!arquivo) return
+  if (!['image/jpeg', 'image/png'].includes(arquivo.type)) {
+    dispararToast('Selecione uma imagem JPEG ou PNG.', 'error')
+    return
+  }
+  if (arquivo.size > 2 * 1024 * 1024) {
+    dispararToast('Cada imagem deve ter no máximo 2 MB.', 'error')
+    return
+  }
+  if (lado === 'frente') arquivoFrente.value = arquivo
+  else arquivoVerso.value = arquivo
+}
 
 const enviarCadastroMotorista = async () => {
   loading.value = true
   try {
+    if (!arquivoFrente.value || !arquivoVerso.value) {
+      dispararToast('Envie as fotos da frente e do verso da CNH.', 'error')
+      return
+    }
     await usuarioService.criarPerfilMotorista({
       cnh: cnh.value,
       validadeCnh: validadeCnh.value
-    })
-    
-    localStorage.setItem('@arreda:statusCnh', 'PENDENTE')
-    statusCnh.value = 'PENDENTE'
-    
-    dispararToast('Perfil de motorista criado com sucesso!', 'success')
+    }, arquivoFrente.value, arquivoVerso.value)
+    dispararToast('Perfil e documentos enviados para análise.', 'success')
+    router.push('/perfil')
   } catch (error) {
     dispararToast(error.response?.data || error.response?.data?.erro || 'Erro ao criar perfil de motorista', 'error')
   } finally {
     loading.value = false
   }
 }
+
+onMounted(async () => {
+  try {
+    const usuario = await usuarioService.getMe()
+    if (usuario.ehMotorista) router.replace('/perfil')
+  } catch {
+    // A falha de consulta não impede tentar o cadastro; a API valida duplicidade.
+  }
+})
 </script>
